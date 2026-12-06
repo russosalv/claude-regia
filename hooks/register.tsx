@@ -13,6 +13,7 @@ import { approfondisci, domandaScrivi, rispondiDomanda } from './domande'
 import { comandoProfilo, leggiArgomentiProfilo, leggiProfilo } from './profilo'
 import { inviaDaUtente, specchiaSendMessage, toolInvia, toolLeggi } from './posta-azioni'
 import { avviaPostino, fermaPostino, installaPosta, registraStrumenti } from './strumenti'
+import { azzeraPonte, comandoPonte, leggiArgomentiPonte, spegniPonte } from './ponte'
 import { comandoPonytail, installaDipendenze, leggiArgomentiPonytail } from './ponytail'
 import { contaToken, notaPasso, preparaAgent, sforzoDelPasso, suSpawn } from './modelli'
 import { ID_SEZIONE, motivoRifiuto, sezioniConOrchestra } from './orchestra'
@@ -202,7 +203,7 @@ export const register: Register = on => {
     await $.command.register({
       name: 'regia',
       description: 'Open the Regia pane and summarize running, queued and finished agents',
-      argumentHint: '[long|medium|quick [goal] | away | here | all | doctor | swarm | wake [on|off] | compact [on|off|30-90|now] | models [on|off] | orchestra [strict|guide|off] | team [claude|mixed|external|0-100] | savings [on|off] | executors [codex|qwen|copilot on|off] | ponytail|codex|qwen [on|off]]',
+      argumentHint: '[long|medium|quick [goal] | away | here | all | doctor | swarm | wake [on|off] | compact [on|off|30-90|now] | models [on|off] | orchestra [strict|guide|off] | team [claude|mixed|external|0-100] | savings [on|off] | executors [codex|qwen|copilot on|off] | bridge [on|off] | ponytail|codex|qwen [on|off]]',
     })
     await registraStrumenti($)
     await installaPosta($)
@@ -217,16 +218,18 @@ export const register: Register = on => {
     // Dopo un ricaricamento a caldo session.start non scatta di nuovo.
     void accendi($)
     notaPrompt()
+    azzeraPonte(e.text)
 
     return next(e)
   })
 
-  on('session.end', ($, e, next) => {
+  on('session.end', async ($, e, next) => {
     ferma()
     fermaBattito()
     fermaPostino()
     fermaSciami()
     fermaSorveglianza()
+    await spegniPonte($).catch(() => undefined)
     $.ui.status(undefined)
 
     return next(e)
@@ -408,6 +411,8 @@ export const register: Register = on => {
 
       return { text: testo }
     }
+    const ponteScelta = leggiArgomentiPonte(e.args)
+    if (ponteScelta !== undefined) return { text: await comandoPonte($, ponteScelta) }
     const ponytail = leggiArgomentiPonytail(e.args)
     if (ponytail !== undefined) return { text: await comandoPonytail($, ponytail) }
     const opzione = leggiArgomentiOpzione(e.args)

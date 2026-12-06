@@ -15,6 +15,7 @@ import { messaggioErrore } from './parsers'
 import { DESCRIZIONE_DOMANDA, SCHEMA_DOMANDA } from './domande'
 import { DESCRIZIONE_SCALETTA, SCHEMA_SCALETTA } from './scaletta'
 import { STRUMENTI_SCIAME } from './sciame-motore'
+import { battitoPonte } from './ponte'
 import { DESCRIZIONE_INVIA, DESCRIZIONE_LEGGI, SCHEMA_INVIA, SCHEMA_LEGGI, recapita } from './posta-azioni'
 
 const STRUMENTI = [
@@ -63,6 +64,7 @@ let postino: Timer | undefined
 export function avviaPostino($: EngineInterface, dopo: () => void): void {
   if (postino !== undefined) return
   postino = $.clock.every(RECAPITO_MS, async () => {
+    await battitoPonte($)
     if ((await recapita($)) > 0) dopo()
   })
 }

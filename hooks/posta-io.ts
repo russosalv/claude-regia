@@ -76,6 +76,13 @@ export async function consegna($: EngineInterface, m: Messaggio, d: Destinatario
       const r = await $.session.append({ agentId: d.agentId, message })
       return r.deny
     }
+    if (d.tipo === 'principale' && m.da.includes('@')) {
+      // Da un'altra macchina: come prompt, cosi una sessione ferma si sveglia (append aspetterebbe il suo turno).
+      await $.prompt.submit({ text: testoConsegna(m) })
+      $.ui.toast(`✉ da ${m.da}: ${m.testo.slice(0, 80)}`, { timeoutMs: 8_000 })
+
+      return undefined
+    }
     if (d.tipo === 'principale') {
       const r = await $.session.append({ message })
       if (r.deny === undefined) $.ui.toast(`✉ da ${m.da}: ${m.testo.slice(0, 80)}`, { timeoutMs: 8_000 })

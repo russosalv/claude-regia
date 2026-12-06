@@ -8,12 +8,14 @@ import { leggiHome } from './fonti'
 import { messaggioErrore } from './parsers'
 import { UTENTE, PRINCIPALE, daConsegnare, risolviIndirizzo, ultimiMessaggi } from './posta'
 import type { Messaggio } from './posta'
+import { indirizzoRemoto, inviaRemoto } from './ponte'
 import { aggiungiMessaggio, consegna, leggiCasella, mittenteDi, rubrica, segnaStato } from './posta-io'
 
 export const DESCRIZIONE_INVIA = [
   'Manda un messaggio nella posta della regia. Indirizzi: "principale" (la sessione che coordina),',
   '"utente" (la persona), il nome o l\'id di un subagente Claude in corso, il nome di un lavoro Codex in corso.',
   'A un Claude arriva subito nella conversazione; un Codex lo legge da se fra un passo e l\'altro. Il mittente sei tu.',
+  'Con il ponte (/regia ponte on) "principale@<macchina>" scrive alla sessione col ponte acceso su un\'altra macchina del tailnet della persona.',
 ].join(' ')
 
 export const DESCRIZIONE_LEGGI = 'Legge la posta della regia indirizzata a te (la principale o questo subagente): gli ultimi messaggi, i nuovi segnati letti.'
@@ -21,7 +23,7 @@ export const DESCRIZIONE_LEGGI = 'Legge la posta della regia indirizzata a te (l
 export const SCHEMA_INVIA = {
   type: 'object',
   properties: {
-    a: { type: 'string', description: 'Destinatario: principale, utente, nome o id di un subagente, nome di un lavoro Codex.' },
+    a: { type: 'string', description: 'Destinatario: principale, utente, nome o id di un subagente, nome di un lavoro Codex, o principale@<macchina> attraverso il ponte.' },
     testo: { type: 'string', description: 'Il messaggio, breve.' },
   },
   required: ['a', 'testo'],
@@ -36,6 +38,7 @@ type Risultato = { result: string } | { deny: string }
 export async function invia($: EngineInterface, da: string, a: string, testo: string, via: string): Promise<Risultato> {
   if (testo.trim() === '') return { deny: 'posta: il testo e vuoto' }
   const sessione = await $.session.id()
+  if (indirizzoRemoto(a) !== undefined) return inviaRemoto($, da, a.trim(), testo, sessione)
   const elenco = await rubrica($, sessione)
   const { destinatario, errore } = risolviIndirizzo(a, elenco.agenti, elenco.codex)
   if (destinatario === undefined) return { deny: `posta: ${errore ?? 'destinatario non valido'}` }

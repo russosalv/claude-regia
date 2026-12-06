@@ -80,6 +80,7 @@ Optional: [Codex CLI](https://github.com/openai/codex) only for Codex jobs, a co
 | `/regia orchestra [strict\|guide\|off]` | How firmly the main session must delegate |
 | `/regia models [on\|off]` | Model and effort decided per task |
 | `/regia savings [on\|off]` | Savings rules in delegates' prompts |
+| `/regia bridge [on\|off]` | The bridge: mail with Claude sessions on your other machines through Tailscale (alias `ponte`) |
 
 The earlier Italian names (`medio`, `via`, `qui`, `tutti`, `sciame`, `sveglia`, `modelli`, `risparmio`, `stretta`, `guida`) still work as aliases, and so do `esecutori` for `executors`, `compatta` for `compact`, and `squadra` for `team` with its values `mista` and `esterni`.
 
@@ -382,6 +383,25 @@ A single mailbox, `~/.claude/regia/posta/posta.jsonl`: one JSON line per message
 - each running agent has `✉ scrivi`, which opens a text field (`Input`) at the top of the pane: Enter sends as `utente`, `✕ annulla` closes it. On the mobile surface, which has no text fields, the box says so;
 - `▸ apri` stays for Claude subagents.
 
+## The bridge: mail between machines
+
+Two Claude sessions on different machines, each with its own project, write to each other through the mailbox, over [Tailscale](https://tailscale.com). Each machine needs Tailscale up and Regia installed.
+
+1. On each machine, in the session that should receive: `/regia bridge on`. It prints this machine's name in the tailnet and the others online.
+2. From Claude: `posta_invia(a: "principale@<machine>", testo)`. `<machine>` is the first part of its MagicDNS name, or any unique piece of it among the machines online (`optiplex` for `russosalv-optiplex-7040`).
+3. On the other side the message enters the mailbox, the postman delivers it to the main session within 5 seconds, and the reply goes back to `principale@<your machine>`. With Remote Control on, the other session wakes up even with nobody at the PC.
+
+**How it works.** `script/ponte` (Python, standard library only) is both sides. `ponte avvia` starts a small HTTP server, detached, that listens **only on this machine's Tailscale IP**, port 47820. For every request it asks `tailscale whois` who is calling and accepts only machines of the same Tailscale user. Encryption is WireGuard, i.e. Tailscale itself: there is no shared secret. The sender's machine in the address (`principale@macbook…`) comes from `whois`, not from the message, so it cannot be faked. The message is written in the mailbox with the functions of `script/posta`, so the pane and the states work as for local mail.
+
+**Which session receives.** The session with the bridge on refreshes `~/.claude/regia/ponte/sessione.json` every 5 seconds. Messages go to that session; if nobody has refreshed it for 60 seconds the server refuses messages ("no session has the bridge on"), and after 5 minutes it shuts down by itself. The last session to give `/regia bridge on` takes the bridge; the previous one is told.
+
+**Safety rules.**
+- From another machine one can write only to `principale` or `utente`, never to subagents.
+- A message from another machine arrives marked as coming from another Claude, to be weighed as information and not obeyed as an order; for destructive or out-of-task actions the session asks you first.
+- At most 10 messages to other machines between one prompt of yours and the next: after that `posta_invia` refuses and tells Claude to ask you (`domanda_scrivi`).
+
+The server's log is `~/.claude/regia/ponte/ponte.log`. `python3 ~/.claude/regia/bin/ponte macchine` lists your machines online and whether their bridge is on.
+
 ## Resuming a finished Codex job: `codex_riprendi`
 
 `codex exec resume <session id> [PROMPT]` exists (codex-cli 0.163), so there is the tool `codex_riprendi(nome, messaggio)` and, in FATTI, the `↻ riprendi` key on every Codex job with a log. The Codex session id is read from `<nome>.sessione` (which the script writes at the end of a round) or from the log header (`session id: …`), where folder, model and effort are too. The launch is that of `codex_avvia` (detached, `esegui.log`, attempts on "at capacity") with `REGIA_RIPRENDI` in the environment: the script enters the job's folder (`resume` has no `-C`) and sends the message from `<nome>.riprendi.md`. The previous round's log and outcome go at the end of `<nome>.storico.log`. It also works for jobs from the logs in `codexLogs`: the log is searched next to the configured ones. A job still running is refused: you write to it with `posta_invia`.
@@ -505,6 +525,8 @@ If a source fails the pane shows a yellow warning line and the others carry on.
 
 ## Known limits
 
+- The bridge has no queue: if the other machine is off or its bridge is off, `posta_invia` fails at once and says why; Claude can retry later. It works only between machines of the same Tailscale user, and the other session is woken only if someone is at it or Remote Control is on.
+
 - The pane, the tool names and parameters, the config keys and the messages are still in Italian; only the commands and this README are in English.
 - `AgentInfo` exposes neither the model nor the start time of subagents: the model is known only for agents started with the mod already loaded (from the spawn), the others show `—`; the duration starts from when the mod saw them. If a subagent was already there at the first read (mod just loaded, session resumed) the duration is written `≥3m`, a minimum; if it was already finished it is `—`.
 - The engine removes finished subagents from `$.agent.list()` after a while: the mod remembers them in `$.store` (session key, next to the Codex names: name, type, outcome, time it saw them finish, at most 50) and keeps them in FATTI, without the `▸ apri` key any more. A subagent that is born and ends between two reads is never seen.
@@ -530,6 +552,7 @@ Pure logic lives in the parsers and the board (`hooks/parsers.ts`, `hooks/regist
 claude plugin validate .
 claude plugin test .
 bash tests/qwen-esegui.sh && bash tests/copilot-esegui.sh   # the launch scripts, with a fake CLI
+bash tests/ponte.sh   # the bridge server and client on 127.0.0.1, with a fake tailscale
 claude --plugin-dir .   # try it in a session; edits reload
 ```
 
