@@ -1,6 +1,6 @@
 # regia
 
-**Turn Claude Code into an orchestrator.** Regia ("direction", as in film directing) is a Claude Code mod that makes your main session coordinate instead of doing the work itself, gives every task the model and effort it actually needs, and lets you run real swarms of Claude, Codex, Qwen/Qoder and GitHub Copilot CLI agents, all watched from a live pane beside the chat.
+**Turn Claude Code into an orchestrator.** Regia ("direction", as in film directing) is a Claude Code mod that makes your main session coordinate instead of doing the work itself, gives every task the model and effort it actually needs, and lets you run real swarms of Claude, Codex, Qwen/Qoder and GitHub Copilot CLI agents, all watched from a live pane beside the chat. With the **bridge**, Claude sessions on your other machines can talk to it too, over Tailscale.
 
 It works on its own on any machine and any project, with no other plugin and nothing to add to your `CLAUDE.md`.
 
@@ -28,6 +28,7 @@ Regia addresses each one:
 | **Surveillance and wake** | Stuck agents are detected, and a session left alone overnight is woken up while the plan still has open items. |
 | **Compaction that keeps the work going** | When the main session's context passes a threshold (60%), the mod compacts it at the end of the turn, telling the summary what to keep and handing it the plan, the open questions and the swarms from its own stores. In long mode the main session then carries on by itself. See [Compaction](#compaction). |
 | **Token savings** | Delegates are told to write the minimum and report briefly (or Ponytail does, if present). The main session sleeps while a swarm runs, and the tools do not weigh on the prompt. |
+| **Bridge between machines** | Claude sessions on different machines, each in its own project, write to each other over Tailscale: `/regia bridge on` on each side, then `posta_invia` to `principale@<machine>`. The message wakes the other session within seconds; only your own machines are accepted, and messages from another Claude arrive as information, not orders. See [The bridge](#the-bridge-mail-between-machines). |
 | **Live pane** | A fixed pane beside the chat: **PER TE** (the questions), **PIANO**, then **IN CORSO**, **IN SCALETTA**, **FATTI**, with model, effort, duration and tokens for each agent. |
 
 ## Install
