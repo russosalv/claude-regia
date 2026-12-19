@@ -6,9 +6,10 @@
 import type { EngineInterface } from 'claude-code'
 
 import { installaScript } from './codex-avvia'
-import { leggiHome } from './fonti'
+import { leggiConfig, leggiHome } from './fonti'
 import { messaggioErrore } from './parsers'
 import { aggiungiMessaggio, segnaStato } from './posta-io'
+import { scriviChiave } from './comando-opzioni'
 
 /** Messaggi verso altre macchine fra un prompt della persona e il successivo. */
 export const LIMITE_PONTE = 10
@@ -18,6 +19,8 @@ const CONTROLLO_SERVER_MS = 60_000
 const SCADENZA_MS = 60_000
 
 let isAcceso = false
+/** `/regia ponte off` in questa sessione: l'accensione automatica non la riaccende. */
+let isSpentoAMano = false
 let inviati = 0
 let ultimoControllo = 0
 
@@ -82,7 +85,11 @@ async function avviaServer($: EngineInterface, home: string): Promise<string | u
  * ogni minuto controlla il server. Se un'altra sessione ha preso il ponte, si spegne qui.
  */
 export async function battitoPonte($: EngineInterface): Promise<void> {
-  if (!isAcceso) return
+  if (!isAcceso) {
+    await accendiDaSolo($)
+
+    return
+  }
   try {
     const home = await leggiHome($)
     if (home === undefined) return
@@ -105,6 +112,40 @@ export async function battitoPonte($: EngineInterface): Promise<void> {
   }
 }
 
+/**
+ * Con `ponteAuto`, una sessione senza ponte lo prende se nessun'altra lo tiene
+ * (battito fresco): la prima che arriva lo tiene, e quando si chiude lo prende
+ * un'altra. Prova al piu una volta al minuto, come il controllo del server.
+ */
+async function accendiDaSolo($: EngineInterface): Promise<void> {
+  if (isSpentoAMano) return
+  try {
+    const ora = await $.clock.now()
+    if (ultimoControllo !== 0 && ora - ultimoControllo < CONTROLLO_SERVER_MS) return
+    const home = await leggiHome($)
+    if (home === undefined || !(await leggiConfig($, home)).dati.ponteAuto) return
+    const attuale = await leggiBattito($, home)
+    const isAltra = attuale.sessione !== undefined && attuale.sessione !== (await $.session.id())
+    if (isAltra && typeof attuale.battito === 'number' && ora - attuale.battito < SCADENZA_MS) {
+      ultimoControllo = ora
+
+      return
+    }
+    await scriviBattito($, home, ora)
+    const problema = await avviaServer($, home)
+    if (problema !== undefined) {
+      $.ui.toast(`regia: ponte automatico non acceso (${problema})`)
+
+      return
+    }
+    isAcceso = true
+    inviati = 0
+    $.ui.toast('regia: ponte acceso in automatico, questa sessione riceve la posta delle altre macchine')
+  } catch (errore) {
+    $.ui.toast(`regia: ponte automatico non acceso (${messaggioErrore(errore)})`)
+  }
+}
+
 /** Alla fine della sessione: il server smette di consegnarle messaggi. */
 export async function spegniPonte($: EngineInterface): Promise<void> {
   if (!isAcceso) return
@@ -113,9 +154,17 @@ export async function spegniPonte($: EngineInterface): Promise<void> {
   if (home !== undefined) await scriviBattito($, home, 0).catch(() => undefined)
 }
 
-export function leggiArgomentiPonte(args: string): 'on' | 'off' | 'stato' | undefined {
+export type SceltaPonte = 'on' | 'off' | 'stato' | 'auto on' | 'auto off' | 'auto'
+
+export function leggiArgomentiPonte(args: string): SceltaPonte | undefined {
   const [parola, scelta = 'stato', ...resto] = args.trim().toLowerCase().split(/\s+/)
   if (parola !== 'ponte' && parola !== 'bridge') return undefined
+  if (scelta === 'auto') {
+    if (resto.length === 0) return 'auto'
+    if (resto.length === 1 && (resto[0] === 'on' || resto[0] === 'off')) return `auto ${resto[0]}`
+
+    return undefined
+  }
   if (resto.length > 0) return undefined
   if (scelta === 'on' || scelta === 'off') return scelta
 
@@ -133,15 +182,27 @@ async function righeMacchine($: EngineInterface, home: string): Promise<string[]
   ]
 }
 
-export async function comandoPonte($: EngineInterface, scelta: 'on' | 'off' | 'stato'): Promise<string> {
+export async function comandoPonte($: EngineInterface, scelta: SceltaPonte): Promise<string> {
   const home = await leggiHome($)
   if (home === undefined) return 'regia ponte: HOME non definita'
+  if (scelta === 'auto on' || scelta === 'auto off') {
+    await scriviChiave($, home, 'ponteAuto', scelta === 'auto on')
+
+    return scelta === 'auto on'
+      ? 'Ponte automatico acceso su questa macchina: ogni sessione lo prende da sola se nessun\'altra lo tiene. Per una sessione sola: /regia bridge off.'
+      : 'Ponte automatico spento: il ponte si accende solo con /regia bridge on.'
+  }
+  if (scelta === 'auto') {
+    return `Ponte automatico ${(await leggiConfig($, home)).dati.ponteAuto ? 'acceso' : 'spento'} su questa macchina (/regia bridge auto on|off).`
+  }
   if (scelta === 'off') {
+    isSpentoAMano = true
     await spegniPonte($)
 
     return 'Ponte spento per questa sessione: i messaggi dalle altre macchine vengono rifiutati. Il server si spegne da solo fra qualche minuto.'
   }
   if (scelta === 'on') {
+    isSpentoAMano = false
     await scriviBattito($, home, await $.clock.now())
     const problema = await avviaServer($, home)
     if (problema !== undefined) return `Ponte non acceso: ${problema}`

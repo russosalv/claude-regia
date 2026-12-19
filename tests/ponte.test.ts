@@ -93,3 +93,47 @@ test('un messaggio arrivato dal ponte sveglia la principale come prompt', async 
   expect(sessione.appended()).toHaveLength(0)
   expect(amb.posta).toEqual([{ comando: 'stato', dati: ['r1', 'consegnato'] }])
 })
+
+test('argomenti del ponte automatico', () => {
+  expect(leggiArgomentiPonte('bridge auto on')).toBe('auto on')
+  expect(leggiArgomentiPonte('ponte auto off')).toBe('auto off')
+  expect(leggiArgomentiPonte('ponte auto')).toBe('auto')
+  expect(leggiArgomentiPonte('ponte auto forse')).toBeUndefined()
+})
+
+test('con ponteAuto la sessione prende il ponte da sola, se nessun\'altra lo tiene', async ($, on) => {
+  const amb = ambiente(on, { config: { ponteAuto: true } })
+  mock.session(on)
+  await $.session.start(avvio)
+  // oltre l'intervallo fra due tentativi (anche se un test prima ha acceso il server)
+  await amb.clock?.advance(65_000)
+  expect(amb.lanci.some(l => l.argv.includes('avvia'))).toBe(true)
+  expect(JSON.parse(amb.scritti.get(`${HOME}/.claude/regia/ponte/sessione.json`) ?? '{}')).toMatchObject({ sessione: SESSIONE })
+
+  // spento a mano: il ponte automatico non lo riaccende
+  await comando($, 'ponte off')
+  const prima = amb.lanci.length
+  await amb.clock?.advance(130_000)
+  expect(amb.lanci.slice(prima).some(l => l.argv.includes('avvia'))).toBe(false)
+  await comando($, 'ponte on')
+  await comando($, 'ponte off')
+})
+
+test('con ponteAuto non toglie il ponte a un\'altra sessione viva', async ($, on) => {
+  const battito = JSON.stringify({ sessione: 'altra-sessione', battito: 1_700_000_000_000 + 60_000 })
+  const amb = ambiente(on, { config: { ponteAuto: true }, file: { [`${HOME}/.claude/regia/ponte/sessione.json`]: battito } })
+  mock.session(on)
+  await $.session.start(avvio)
+  await amb.clock?.advance(65_000)
+  expect(amb.lanci.some(l => l.argv.includes('avvia'))).toBe(false)
+})
+
+test('/regia bridge auto on|off scrive la config', async ($, on) => {
+  const amb = ambiente(on, { config: {} })
+  mock.session(on)
+  await $.session.start(avvio)
+  expect(String((await comando($, 'bridge auto on')).text)).toMatch(/^Ponte automatico acceso/)
+  expect(JSON.parse(amb.scritti.get(`${HOME}/.claude/regia/config.json`) ?? '{}')).toMatchObject({ ponteAuto: true })
+  expect(String((await comando($, 'bridge auto off')).text)).toMatch(/^Ponte automatico spento/)
+  expect(JSON.parse(amb.scritti.get(`${HOME}/.claude/regia/config.json`) ?? '{}')).toMatchObject({ ponteAuto: false })
+})

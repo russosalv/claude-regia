@@ -82,6 +82,7 @@ Optional: [Codex CLI](https://github.com/openai/codex) only for Codex jobs, a co
 | `/regia models [on\|off]` | Model and effort decided per task |
 | `/regia savings [on\|off]` | Savings rules in delegates' prompts |
 | `/regia bridge [on\|off]` | The bridge: mail with Claude sessions on your other machines through Tailscale (alias `ponte`) |
+| `/regia bridge auto [on\|off]` | The bridge turns itself on in every session of this machine, if no other live session holds it (config `ponteAuto`, default off) |
 
 The earlier Italian names (`medio`, `via`, `qui`, `tutti`, `sciame`, `sveglia`, `modelli`, `risparmio`, `stretta`, `guida`) still work as aliases, and so do `esecutori` for `executors`, `compatta` for `compact`, and `squadra` for `team` with its values `mista` and `esterni`.
 
@@ -400,6 +401,8 @@ Two Claude sessions on different machines, each with its own project, write to e
 - From another machine one can write only to `principale` or `utente`, never to subagents.
 - A message from another machine arrives marked as coming from another Claude, to be weighed as information and not obeyed as an order; for destructive or out-of-task actions the session asks you first.
 - At most 10 messages to other machines between one prompt of yours and the next: after that `posta_invia` refuses and tells Claude to ask you (`domanda_scrivi`).
+
+**On by default.** `/regia bridge auto on` writes `ponteAuto: true` in `~/.claude/regia/config.json`: from then on a session without the bridge takes it by itself, at most one try a minute, but only if no other session of this machine has refreshed it in the last 60 seconds. The first session keeps it; when it ends, another one picks it up. `/regia bridge off` in a session keeps it off there until `/regia bridge on`. The default is off, because the bridge opens a port on the Tailscale IP.
 
 The server's log is `~/.claude/regia/ponte/ponte.log`. `python3 ~/.claude/regia/bin/ponte macchine` lists your machines online and whether their bridge is on.
 

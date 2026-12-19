@@ -66,6 +66,8 @@ export type ConfigRegia = {
   compatta: boolean
   /** Riempimento del contesto, in percento, oltre cui la mod compatta a fine turno (`/regia compact <numero>`). */
   compattaSoglia: number
+  /** Il ponte si accende da solo se nessun'altra sessione di questa macchina lo tiene (`/regia bridge auto on|off`). */
+  ponteAuto: boolean
 }
 
 export const AGGIORNAMENTO_PREDEFINITO_SEC = 15
@@ -323,6 +325,7 @@ export function parseConfig(
     squadraQuota: QUOTA_SQUADRA_PREDEFINITA,
     compatta: true,
     compattaSoglia: SOGLIA_COMPATTA_PREDEFINITA,
+    ponteAuto: false,
   }
   if (typeof radice !== 'object' || radice === null || Array.isArray(radice)) {
     return { config: predefinita, avvisi: ['config.json: atteso un oggetto'] }
@@ -350,6 +353,7 @@ export function parseConfig(
   const quota = campoQuotaSquadra(o.squadraQuota)
   const compatta = campoBooleano(o.compatta, 'compatta', true)
   const soglia = campoSogliaCompatta(o.compattaSoglia)
+  const ponteAuto = campoBooleano(o.ponteAuto, 'ponteAuto', false)
   const config: ConfigRegia = {
     codexLogs: logs.valore === undefined ? predefinita.codexLogs : conLogRegia(logs.valore, home),
     aggiornamentoSecondi: secondi.valore ?? predefinita.aggiornamentoSecondi,
@@ -371,10 +375,11 @@ export function parseConfig(
     squadraQuota: quota.valore,
     compatta: compatta.valore,
     compattaSoglia: soglia.valore,
+    ponteAuto: ponteAuto.valore,
     ...(codexModello.valore === undefined ? {} : { codexModello: codexModello.valore }),
     ...(copilotModello.valore === undefined ? {} : { copilotModello: copilotModello.valore }),
   }
-  const avvisi = [logs, secondi, modelli, instradamento, codexModello, copilotModello, orchestra, risparmio, ponytail, pluginCodex, pluginQwen, parallelo, sveglia, stallo, attesa, controllo, quick, esecutori, squadra, quota, compatta, soglia].flatMap(c => c.avvisi)
+  const avvisi = [logs, secondi, modelli, instradamento, codexModello, copilotModello, orchestra, risparmio, ponytail, pluginCodex, pluginQwen, parallelo, sveglia, stallo, attesa, controllo, quick, esecutori, squadra, quota, compatta, soglia, ponteAuto].flatMap(c => c.avvisi)
 
   return { config, avvisi }
 }

@@ -168,6 +168,7 @@ test('parseConfig espande ~ e torna ai predefiniti con un avviso', () => {
     squadraQuota: 50,
     compatta: true,
     compattaSoglia: 60,
+    ponteAuto: false,
   })
   expect(ok.avvisi).toEqual([])
 
